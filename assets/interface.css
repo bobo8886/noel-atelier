@@ -1,6 +1,6 @@
 .monogram {
-  width: 39px; height: 43px; border: 0; outline: none; border-radius: 0;
-  background: url(brand/noel-mark.svg) center / contain no-repeat;
+  width: 36px; height: 40px; border: 0; outline: none; border-radius: 0;
+  background: url(brand/ribbon.svg) center / contain no-repeat;
 }
 .language-switch {
   font: 600 12px/1 DM, "Microsoft YaHei", sans-serif; letter-spacing: .035em;

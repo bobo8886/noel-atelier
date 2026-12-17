@@ -28,6 +28,18 @@ const state={
 let world=null,phaseTime=0,clock=0,lastFrame=null,raf=0,mode='gather',lastCue='';
 let orbit=0,scatterTarget=0,chargeTime=null,relight=null,aimX=.5,aimY=.5;
 let pointer=null,noticeTimer=0,keyboardCharge=false,requestedOpen=false;
+const spin=$('#spin');
+let automatic=!motion.matches, coastUntil=0;
+function spinLabel(){
+  spin.setAttribute('aria-pressed',String(automatic));
+  spin.setAttribute('aria-label',t('自动旋转','Auto-rotate'));
+  spin.title=automatic?t('暂停自动旋转','Pause rotation'):t('开启自动旋转','Start rotation');
+}
+spin.addEventListener('click',()=>{
+  automatic=!automatic;coastUntil=0;orbit=state.orbit;spinLabel();
+  setHint(...(automatic?playHint:['已暂停自动旋转，仍可拖动赏树。','Rotation paused. Drag to turn the tree.']));
+});
+motion.addEventListener('change',()=>{automatic=!motion.matches;spinLabel()});
 const letter=createLetter();
 const drawDedication=createDedication($('#dedication'),letter.recipient);
 const wishNote=createWishNote({onSend(){
@@ -57,9 +69,9 @@ function setPhase(phase){
   const sealed=phase==='sealed',playing=phase==='play',film=phase==='opening'||phase==='closing';
   $('#write-gift').hidden=!sealed||Boolean(letter.recipient);
   wishNote.setActive(playing&&mode==='wish');
-  $('#invitation').hidden=!sealed;$('#sealed-actions').hidden=!sealed;
+  $('#invitation').hidden=!sealed&&(phase!=='opening'||motion.matches);$('#sealed-actions').hidden=!sealed;
   $('#controls').hidden=!playing;$('#film').hidden=!film;$('#letter').hidden=phase!=='card';
-  $('#camera').hidden=!playing;$('#guide').hidden=true;$('#guide-toggle').setAttribute('aria-expanded','false');
+  spin.hidden=!playing;$('#camera').hidden=!playing;$('#guide').hidden=true;$('#guide-toggle').setAttribute('aria-expanded','false');
   currentNotice=null;$('#message').textContent='';
   stage.tabIndex=sealed||playing?0:-1;
   phaseLabels();
@@ -113,10 +125,15 @@ const hands=createHands({video:$('#webcam'),button:$('#camera'),onAim:aim,onEffe
 
 const ribbon=createUnwrapInput({stage,status:$('#load-state'),sealed:()=>state.phase==='sealed',
   ready:()=>Boolean(world),preview:p=>{state.parcelProgress=p},open:openGift,reducedMotion:()=>motion.matches});
-const openingDuration=()=>motion.matches?1.1:12.4;
+const openingDuration=()=>motion.matches?1.1:10.8;
 function openGift(fromParcel=0){
   if(!world){requestedOpen=true;return}
   if(state.phase!=='sealed')return;
+  if(!motion.matches){
+    const title=$('#invitation');
+    title.animate([{opacity:1},{opacity:0,translate:'0 -14px'}],{duration:430,easing:'ease-in'}).finished
+      .then(()=>{if(state.phase!=='sealed')title.hidden=true});
+  }
   ribbon.clear();setPhase('opening');state.parcelProgress=fromParcel;
   state.progress=filmTimeForParcel(fromParcel);phaseTime=openingDuration()*state.progress;lastFrame=null;
   $('#skip').focus({preventScroll:true});bell(523.25,.04,2);
@@ -184,6 +201,7 @@ stage.addEventListener('pointermove',e=>{
 stage.addEventListener('pointerup',e=>{
   if(!pointer||e.pointerId!==pointer.id)return;
   const press=pointer;pointer=null;
+  if(press.moved)coastUntil=clock+1.45;
   if(state.phase!=='play')return;
   if(chargeTime!==null)releaseWish();
   else if(!press.moved)tapStage();
@@ -196,7 +214,7 @@ stage.addEventListener('keydown',e=>{
   e.preventDefault();
   if(state.phase==='sealed'){if(!e.repeat&&[' ','Enter'].includes(e.key))openGift();return}
   if(state.phase!=='play')return;
-  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){orbit+=(e.key==='ArrowLeft'?-.12:.12);return}
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){coastUntil=clock+1.45;orbit+=(e.key==='ArrowLeft'?-.12:.12);return}
   if(e.repeat)return;
   if(e.key===' '){keyboardCharge=true;startCharge()}else tapStage();
 });
@@ -214,11 +232,16 @@ function sequence(dt){
   const film=state.phase==='opening'||state.phase==='closing';
   if(film){
     phaseTime+=dt;
-    const opening=state.phase==='opening',length=opening?openingDuration():motion.matches?1.1:7.2;
+    const opening=state.phase==='opening',length=opening?openingDuration():motion.matches?1.1:5.8;
     state.progress=clamp(phaseTime/length);
     const p=state.progress,points=opening?openingCues:closingCues;
     const cue=points.filter(item=>p>=item[0]).at(-1);
-    if(lastCue!==cue){lastCue=cue;$('#cue').textContent=t(cue[1],cue[2]);bell(cue[3],.036,1.7)}
+    if(lastCue!==cue){
+      lastCue=cue;
+      const line=$('#cue');line.textContent=t(cue[1],cue[2]);
+      if(!motion.matches)line.animate([{opacity:0,translate:'0 6px'},{opacity:1,translate:'0 0'}],{duration:410,easing:'ease-out'});
+      bell(cue[3],.036,1.7);
+    }
     $('.film-line span').style.transform='scaleX('+p+')';
     if(opening){
       state.parcelProgress=smooth(0,parcelTrackEnd,p);state.growth=smooth(.55,.94,p);state.light=smooth(.73,.99,p);
@@ -238,9 +261,12 @@ function sequence(dt){
   state.snow+=(snowTarget-state.snow)*blend;
   state.frost+=(state.snow-state.frost)*(1-Math.exp(-dt*(snowTarget?.34:.16)));
   state.aimX+=(aimX-state.aimX)*follow;state.aimY+=(aimY-state.aimY)*follow;
-  state.orbit+=(orbit-state.orbit)*follow;
+  const catchUp=pointer?.moved ? 1-Math.exp(-dt*15) : follow;
+  state.orbit+=(orbit-state.orbit)*catchUp;
   state.charge=chargeTime===null?0:clamp((clock-chargeTime)/.95,.03);
-  if(!motion.matches && !pointer && state.phase==='play')orbit+=dt*.048;
+  if(automatic && !pointer && state.phase==='play'){
+    orbit+=dt*.048*smooth(coastUntil,coastUntil+.9,clock);
+  }
 }
 function canRender(){
   return world&&!document.hidden&&state.phase!=='card'&&!wishNote.editing&&!$('#gift-desk').open;
@@ -274,7 +300,7 @@ function loadLabel(){
     :t('正在准备礼物…','Wrapping your gift…');
 }
 bindInterfaceLanguage(()=>{
-  soundLabel();fullscreenLabel();phaseLabels();
+  soundLabel();fullscreenLabel();phaseLabels();spinLabel();
   $('#hint').textContent=t(...currentHint);
   if(currentNotice)$('#message').textContent=t(...currentNotice);
   if(lastCue)$('#cue').textContent=t(lastCue[1],lastCue[2]);

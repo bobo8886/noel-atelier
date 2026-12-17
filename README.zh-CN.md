@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://bobo8886.github.io/noel-atelier/?lang=zh"><img alt="在线拆礼物" src="https://img.shields.io/badge/在线拆礼物_%E2%86%97-245546?style=for-the-badge"></a>
   &nbsp;
-  <a href="https://github.com/bobo8886/noel-atelier/releases/latest/download/noel-atelier-offline.html"><img alt="下载离线 HTML" src="https://img.shields.io/badge/下载离线_HTML-67502E?style=for-the-badge"></a>
+  <a href="https://github.com/bobo8886/noel-atelier/raw/refs/heads/main/assets/gift-template.html"><img alt="下载离线 HTML" src="https://img.shields.io/badge/下载离线_HTML-67502E?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -18,7 +18,11 @@
 
 ## 礼盒里有什么
 
+[在线打开雪夜版](https://bobo8886.github.io/noel-atelier/?lang=zh)，或在 Windows 上双击 `启动圣诞工坊.cmd` 本地运行。离线版可以直接打开 `assets/gift-template.html`。
+
 拉开蝴蝶结，盒盖升起，四面盒壁依次翻开。一棵松树在冬夜的湖畔长成，从树干、松针到金属挂球和绕枝灯串，都由代码绘制。你可以拖动视角绕树看一圈，也可以按住枝头攒一束光，让心愿飞过湖面。最后，今夜的树会成为一张随信附上的照片。
+
+树点亮后，右上角的环形箭头可暂停或恢复自动旋转。暂停时可以拖动树身，选好角度后点「收下祝福」拍照。
 
 <p align="center"><img src="./assets/brand/parcel-preview.webp" width="48%" alt="实机画面，深绿礼盒系着红色蝴蝶结"> <img src="./assets/brand/tree-preview.webp" width="48%" alt="实机画面，点亮的圣诞树和湖面中的倒影"></p>
 
@@ -50,7 +54,7 @@
 | 版本 | 打开方式 |
 | --- | --- |
 | 在线体验 | 打开[中文页面](https://bobo8886.github.io/noel-atelier/?lang=zh)或[英文页面](https://bobo8886.github.io/noel-atelier/?lang=en)。鼠标、触屏、键盘可直接玩，也可自选开启摄像头。 |
-| 单文件礼物 | 保存[离线 HTML](https://github.com/bobo8886/noel-atelier/releases/latest/download/noel-atelier-offline.html)，双击打开。动画、声音、双语界面、信纸、明信片和回礼都装在这一个文件里。 |
+| 单文件礼物 | 保存[离线 HTML](https://github.com/bobo8886/noel-atelier/raw/refs/heads/main/assets/gift-template.html)，双击打开。动画、声音、双语界面、信纸、明信片和回礼都装在这一个文件里。 |
 | 完整版 | 下载并解压[完整 ZIP](https://github.com/bobo8886/noel-atelier/releases/latest/download/noel-atelier.zip)，里面有双击可玩的 HTML，以及带本地手势识别模型的源码。 |
 | GitHub Packages | 同一份 ZIP 也以 Maven 构件 `io.github.bobo8886:noel-atelier:1.2.0` 发布。免登录下载可用 Releases。 [软件包目录](https://github.com/users/bobo8886/packages?repo_name=noel-atelier) · [发行页](https://github.com/bobo8886/noel-atelier/releases/latest) |
 
@@ -66,8 +70,17 @@ node server.mjs
 
 ```sh
 npm ci
+npm test
 npm run build
 ```
+
+### 湖面与转场维护记录
+
+2026-12-17 · Three.js r180
+
+- 旧版每 120 毫秒才更新倒影，连续旋转时湖面会跳动。主镜头和倒影现在共用同一帧的树姿态，倒影用简化的枝叶和饰品。运行 `npm test` 会检查 120 个连续视角和横屏偏移。
+- 首次拆箱时切换透明材质、临时编译倒影着色器会造成停顿。保持礼盒材质的透明模式不变，提前准备湖景纹理和两种渲染目标的着色器。改动后要在全新浏览器会话里从头拆一次礼盒。
+- 这个版本的 Three.js 仅配置颜色变形目标时，着色器缺少所需变量。雪地复用原始顶点作为位置目标，让接触阴影随树下礼物一起出现。已在 Chrome WebGL 下验证从开盒到贺卡的完整流程。
 
 ## 许可与致谢
 

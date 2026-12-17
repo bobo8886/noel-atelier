@@ -106,6 +106,31 @@ const fragment = `
   }
 `;
 
+// Wind moves a light drift in world space. Near flakes open into soft
+// circles of confusion while a few warm sparks climb past the wrapping.
+const driftShader = `
+  attribute vec4 aSeed;
+  void main(){
+    float phi=aSeed.x*6.2831853;
+    float radius=1.95+6.25*sqrt(aSeed.y);
+    float ember=step(.81,aSeed.w);
+    float t=fract(aSeed.z+uTime*mix(-.043,.057,ember)*(.55+aSeed.y));
+    vec3 p=vec3(cos(phi)*radius,t*9.5-.33,sin(phi)*radius);
+    p.x+=.43*sin(phi+3.2*t+uTime*.38)+uAim.x*.15;
+    p.z+=.30*sin(4.3*t-uTime*.25+phi);
+    float depth=-(modelViewMatrix*vec4(p,1.)).z;
+    float blur=1.-smoothstep(1.,5.6,depth);
+    float spark=.5+.5*sin(2.7*uTime+aSeed.z*89.);
+    float diameter=(.035+.085*pow(aSeed.w,3.)+.18*blur*blur);
+    float tile=mix(mix(0.,1.,step(.972,aSeed.w)),3.,step(.4,blur));
+    float spin=.15*sin(phi+uTime*.42);
+    float opacity=uAmount*(.33+.55*spark)*smoothstep(.4,2.7,depth)
+      *smoothstep(.0,.08,t)*(1.-smoothstep(.89,1.,t))*(1.-blur*.84);
+    ${projectPoint}
+    vTint=mix(vec3(.79,.89,1.),vec3(1.,.64,.23),ember);
+  }
+`;
+
 const orbitShader = `
   attribute vec4 aSeed;
   void main() {
@@ -270,10 +295,13 @@ export function createMagic(THREE) {
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
     geometry.setAttribute('aTint', new THREE.BufferAttribute(colors, 3));
-    const points = cloud(geometry, ice ? snowShader : orbitShader, !ice, ice ? snowFragment : fragment);
+    const points = cloud(geometry, kind==='drift' ? driftShader : ice ? snowShader : orbitShader, !ice, ice ? snowFragment : fragment);
     points.name = ice ? 'Wind and snow crystals' : 'Spiral filaments';
     return points;
   }
+  const drift=dustField('drift',840,8271);
+  drift.name='Lamplight flurries';
+  drift.layers.set(1);
   const galaxy = dustField('galaxy', 1780, 19207);
   const snowField = dustField('snow', 3200, 48921);
   const snowUniforms=snowField.material.uniforms;
@@ -456,7 +484,7 @@ export function createMagic(THREE) {
         varying vec3 vWire;
         ${skaterPath}
         vec3 curve(float t, float strand) {
-          if(strand>=3.)return skating(strand-3.,t,uTime,uAim);
+
           float lane = strand - 1.;
           float a = t * 43.54 + .76 + .14 * sin(t * 13.) + .075 * uTime;
           a += lane * (.065 + .025 * sin(t * 19.));
@@ -465,7 +493,8 @@ export function createMagic(THREE) {
           radius += (1. - t) * lane * (.045 + .051 * sin(t * 16. - uTime * .14));
           float y = .68 + t * 4.27 + (1. - t) * .071 * sin(a + .8) +
                     lane * (1. - t) * .036 * sin(a * 1.5);
-          return vec3(cos(a) * radius, y, sin(a) * radius);
+          vec3 coil=vec3(cos(a)*radius,y,sin(a)*radius);
+          return strand<3. ? coil : skating(strand-3.,t,uTime,uAim);
         }
         void main() {
           float t=position.x, strand=position.y;
@@ -784,15 +813,15 @@ export function createMagic(THREE) {
   }
 
   function idle(time) {
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 58; i++) {
       const s = flecks[i], t = (s.b + time * (.025 + s.c * .034)) % 1;
-      const alpha = Math.sin(t * Math.PI) * (.12 + .24 * s.e);
+      const alpha = Math.sin(t * Math.PI) * (.28 + .47 * s.e);
       dot((s.d - .5) * 5.7 + .16 * Math.sin(time * .48 + s.a),
-        .24 + t * 2.86, (s.f - .58) * 3.65, .033 + .052 * s.c, alpha, i % 6 ? 0 : 4);
+        .24 + t * 2.86, (s.f - .58) * 3.65, .045 + .084 * s.c, alpha, i % 6 ? 0 : 4, i % 9 ? 0 : 1);
     }
   }
   function opening(time, p) {
-    const escape = smooth(.13, .29, p) * (1 - smooth(.43, .67, p));
+    const escape = smooth(.16, .32, p) * (1 - smooth(.43, .67, p));
     if (escape > 0) {
       for (let i = 0; i < 110; i++) {
         const s = flecks[i], t = (s.b + p * 2.65) % 1;
@@ -802,6 +831,22 @@ export function createMagic(THREE) {
           Math.sin(a) * r, .035 + s.e * .09, escape * Math.sin(t * Math.PI) ** 1.4,
           i % 7 === 1 ? 3 : i % 6 ? 0 : 1, i % 18 ? 0 : 1);
       }
+    }
+    // A pair of counter-rotating gold trails carries the lid's glow out to
+    // the water as the stand sinks and the fir starts to take shape.
+    const wave=smooth(.31,.626,p);
+    const energy=Math.sin(wave*Math.PI);
+    if(energy>.003){
+      for(let i=0;i<290;i++){
+        const dust=flecks[i], direction=i%2 ? 1 : -1;
+        const lag=dust.b**2;
+        const theta=direction*(wave*7.2-lag*4)+(direction<0?Math.PI:0);
+        const r=.23+wave*2.95+dust.e*.18;
+        const y=1.73*(1-wave)+wave*.17+Math.sin(theta*2)*.19+lag*.33*(dust.d-.5);
+        dot(Math.cos(theta)*r,y,Math.sin(theta)*r,.052+.087*(1-lag),energy*(1-lag)*.89,
+          i%4?0:1,i%16?0:1,theta);
+      }
+      dot(0,1.25,.1,5.3,energy*.45,5,2);
     }
     if (p < .42) return;
     const ascent = smooth(.42, .65, p);
@@ -934,6 +979,10 @@ export function createMagic(THREE) {
       snowUniforms.uAdvection.value.addScaledVector(breeze,snowStep);
     }
     const orbitAmount = playing ? clamp(state.scatter ?? 0) : 0;
+    const motes=drift.material.uniforms;
+    motes.uTime.value=time;
+    motes.uAim.value.set(aimX-.5,aimY-.5);
+    motes.uAmount.value=(1-.84*snowOpacity)*(1-.73*orbitAmount);
     wisps.visible = orbitAmount > .003;
     for (const points of [galaxy, snowField]) {
       const u = points.material.uniforms;

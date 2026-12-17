@@ -2,10 +2,12 @@
   "name": "noel-atelier",
   "version": "1.2.0",
   "private": true,
+  "type": "module",
   "description": "An interactive Christmas gift in English and Simplified Chinese.",
   "license": "MIT",
   "scripts": {
     "start": "node server.mjs",
+    "test": "node --test tests/lake.test.mjs",
     "build": "node tools/build-gift.mjs"
   },
   "devDependencies": {

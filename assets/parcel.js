@@ -17,7 +17,7 @@ export function createParcel(THREE, recipient='') {
     paint(surface.getContext('2d'), w, h);
     const map = new THREE.CanvasTexture(surface);
     map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
+    map.anisotropy = 8;
     return map;
   }
   function sprig(ctx, x, y, size, angle) {
@@ -40,154 +40,138 @@ export function createParcel(THREE, recipient='') {
     }
     ctx.closePath(); ctx.fill();
   }
+  // Stamp the paper at print resolution. The same stroke mask also drives the
+  // raised varnish and foil response, so the pattern catches the studio lights.
+  const fibre = texture(192, 192, (ctx,w,h) => {
+    const data = ctx.createImageData(w,h), pixels = data.data;
+    for (let i=0; i<pixels.length; i+=4) {
+      const v = rand()*2-1;
+      pixels[i]=pixels[i+1]=pixels[i+2]=v>0 ? 255 : 0;
+      pixels[i+3]=Math.abs(v)*10;
+    }
+    ctx.putImageData(data,0,0);
+  }).image;
+
+  function snowCrystal(ctx,x,y,r) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(r,r);
+    ctx.strokeStyle=ctx.fillStyle='#ffdb89';
+    ctx.lineWidth=.048; ctx.lineCap='round'; ctx.lineJoin='round';
+    for(let arm=0; arm<6; arm++) {
+      ctx.rotate(Math.PI/3);
+      ctx.beginPath();
+      ctx.moveTo(0,.08);ctx.lineTo(0,.90);
+      for(const [rise,reach] of [[.31,.23],[.50,.18],[.67,.12]]) {
+        ctx.moveTo(-reach,rise+reach);ctx.lineTo(0,rise);ctx.lineTo(reach,rise+reach);
+      }
+      ctx.moveTo(0,.24);ctx.lineTo(-.13,.12);ctx.lineTo(0,.03);ctx.lineTo(.13,.12);ctx.closePath();
+      ctx.stroke();
+      littleStar(ctx,0,.94,.108);
+      ctx.beginPath();ctx.arc(.345,.60,.036,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+  function wreath(ctx,x,y,r) {
+    ctx.save();ctx.translate(x,y);ctx.scale(r,r);
+    ctx.fillStyle=ctx.strokeStyle='#fcd68b';
+    for(const side of [-1,1]) {
+      ctx.save();ctx.scale(side,1);
+      ctx.lineWidth=.016;ctx.beginPath();ctx.arc(0,0,1,-1.13,1.73);ctx.stroke();
+      for(let i=0;i<13;i++) {
+        const a=1.4-i*.201;
+        ctx.save();ctx.rotate(a);ctx.translate(1,0);
+        for(const sign of [-1,1]) {
+          ctx.save();ctx.scale(sign,1);ctx.beginPath();ctx.moveTo(0,0);
+          ctx.bezierCurveTo(0,-.095,.037,-.14,.129,-.202);
+          ctx.quadraticCurveTo(.098,-.066,0,0);ctx.fill();ctx.restore();
+        }
+        if(i%3===1){ctx.beginPath();ctx.arc(.16,-.083,.033,0,Math.PI*2);ctx.fill()}
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    littleStar(ctx,0,-1,.195);
+    littleStar(ctx,0,1,.123);
+    ctx.restore();
+    snowCrystal(ctx,x,y,r*.737);
+  }
+
   function paperMap(aspect, lining = false, medallion = false) {
     const h = lining ? 384 : 768, w = Math.round(h * aspect);
     return texture(w, h, ctx => {
-      const wash = ctx.createLinearGradient(0, h, w, 0);
-      wash.addColorStop(0, lining ? '#ae9d79' : '#164639');
-      wash.addColorStop(.43, lining ? '#e8d6ae' : '#295943');
-      wash.addColorStop(1, lining ? '#dfcba7' : '#174735');
-      ctx.fillStyle = wash; ctx.fillRect(0, 0, w, h);
-      const fiber = ctx.getImageData(0, 0, w, h);
-      const pixels = fiber.data;
-      for (let y = 0, i = 0; y < h; y++) {
-        const weave = Math.sin(y * 1.61) * 1.8;
-        for (let x = 0; x < w; x++, i += 4) {
-          const fleck = (rand() - .48) * 12 + weave;
-          pixels[i] += fleck; pixels[i+1] += fleck; pixels[i+2] += fleck;
+      const wash = ctx.createLinearGradient(0, 0, w*.65, h);
+      wash.addColorStop(0, lining ? '#946845' : '#062d27');
+      wash.addColorStop(.53, lining ? '#f9ddab' : '#0b5544');
+      wash.addColorStop(1, lining ? '#d6ad78' : '#042f29');
+      ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);
+      ctx.fillStyle=ctx.createPattern(fibre,'repeat');ctx.fillRect(0,0,w,h);
+      const foil=ctx.createLinearGradient(0,0,w,h*.25);
+      for(const [offset,color] of [[0,'#ad7334'],[.22,'#ffe7a9'],[.47,'#bd863f'],[.77,'#ffebaf'],[1,'#c08841']]) {
+        foil.addColorStop(offset,color);
+      }
+      ctx.strokeStyle=ctx.fillStyle=lining?'#a57d43':foil;
+      const cx=w*.233,cy=h*.562,r=h*.234;
+      const cols=Math.round(w/(lining?64:135)),rows=lining?5:4;
+      const dx=w/(cols+1),dy=h/(rows+1);
+      for(let row=0;row<=rows;row++) for(let col=0;col<=cols;col++) {
+        const x=dx*(col+.5),y=dy*(row+.5);
+        if(medallion&&Math.hypot(x-cx,y-cy)<r*1.38)continue;
+        ctx.globalAlpha=lining?.26:.87;
+        if(!lining&&(col+row)%4===1) {
+          snowCrystal(ctx,x,y,36);
+        }else{
+          littleStar(ctx,x,y,lining?7:row%2===col%2?19:11);
+        }
+        if(!lining&&col<cols&&row<rows) {
+          ctx.beginPath();ctx.arc(x+dx*.5,y+dy*.5,4,0,2*Math.PI);ctx.fill();
         }
       }
-      ctx.putImageData(fiber, 0, 0);
-      ctx.strokeStyle = lining ? '#948056' : '#dfc88d'; ctx.fillStyle = ctx.strokeStyle;
-      const spacing=lining?54:119;
-      for (let row = -1; row <= h / spacing + 1; row++) {
-        for (let col = -1; col <= w / spacing + 1; col++) {
-          const x = col * spacing + (row & 1) * spacing/2, y = row * spacing;
-          if(medallion&&Math.hypot(x-w*.238,y-h*.59)<h*.181)continue;
-          ctx.globalAlpha = lining ? .23 : .78;
-          if ((row + col) % 3 === 0) {
-            littleStar(ctx, x, y, lining?5:8.4);
-            ctx.beginPath(); ctx.arc(x + 7, y - 7, 1.3, 0, 2 * Math.PI); ctx.fill();
-          } else {
-            const flip=row&1?1:-1;
-            sprig(ctx, x, y, lining?.82:1.20,flip*.57);
-            if(!lining){
-              sprig(ctx,x+flip*10,y+7,.8,flip*1.02);
-              sprig(ctx,x+flip*2,y+13,.66,-flip*.38);
-              for(let berry=0;berry<3;berry++){
-                ctx.beginPath();ctx.arc(x-flip*(5+3*berry),y+7+(berry%2)*4,1.85,0,Math.PI*2);ctx.fill();
-              }
-            }
-          }
-          ctx.globalAlpha = .50; littleStar(ctx, x + spacing*.48, y + spacing*.27, 3.4);
-          if(!lining){ctx.beginPath();ctx.arc(x+spacing*.28,y+spacing*.41,1.35,0,Math.PI*2);ctx.fill()}
-        }
-      }
-      if(medallion){
-        ctx.save();ctx.translate(w*.238,h*.59);ctx.scale(h*.132,h*.132);
-        // Six chased arms leave ink between their paired engraved rules. The
-        // interrupted outer ring gives the seal definition even at thumbnail size.
-        ctx.strokeStyle='#eed398';ctx.lineCap='round';ctx.lineJoin='round';
-        ctx.fillStyle='#e8c68b';ctx.globalAlpha=.92;
-        for(let i=0;i<6;i++){
-          ctx.save();ctx.rotate(i*Math.PI/3);
-          ctx.lineWidth=.025;ctx.beginPath();
-          ctx.moveTo(0,.13);ctx.lineTo(0,.96);ctx.stroke();
-          for(const [rise,reach,wing] of [[.24,.205,.17],[.42,.182,.19],[.61,.133,.15],[.75,.077,.096]]){
-            ctx.lineWidth=.022;ctx.beginPath();
-            ctx.moveTo(-reach,rise+wing);ctx.lineTo(0,rise);ctx.lineTo(reach,rise+wing);ctx.stroke();
-          }
-          ctx.lineWidth=.016;ctx.beginPath();
-          ctx.moveTo(0,.87);ctx.lineTo(-.043,.937);ctx.lineTo(0,1.045);ctx.lineTo(.043,.937);ctx.closePath();ctx.stroke();
-          ctx.beginPath();ctx.moveTo(0,.24);ctx.lineTo(.145,.089);ctx.lineTo(0,.043);ctx.lineTo(-.145,.089);ctx.closePath();ctx.stroke();
-          ctx.globalAlpha=.70;ctx.lineWidth=.009;
-          ctx.beginPath();ctx.arc(0,0,1.185,.13,.91);ctx.stroke();
-          for(const [a,r] of [[.18,1.225],[.50,1.222],[.87,1.225]]){
-            ctx.beginPath();ctx.arc(Math.sin(a)*r,Math.cos(a)*r,.014,0,Math.PI*2);ctx.fill();
-          }
-          ctx.restore();
-        }
-        ctx.globalAlpha=.90;ctx.lineWidth=.018;
-        ctx.beginPath();ctx.arc(0,0,.075,0,Math.PI*2);ctx.stroke();ctx.restore();
-      }
+      ctx.globalAlpha=1;
+      if(medallion)wreath(ctx,cx,cy,r);
+      ctx.lineWidth=lining?2:4;
+      ctx.strokeRect(13,13,w-26,h-26);
       if(!lining){
-        // Two hand-engraved corner sprays. Their needles turn around the same
-        // arched stem; the negative space between clusters keeps the foil legible.
-        for(const [x,y,turn] of [[27,h-28,0],[w-27,28,Math.PI]]){
-          ctx.save();ctx.translate(x,y);ctx.rotate(turn);ctx.scale(1,-1);
-          ctx.strokeStyle='#e6cd96';ctx.fillStyle='#ecd39c';ctx.globalAlpha=.92;
-          ctx.lineCap='round';ctx.lineWidth=2;
-          const point=t=>[190*t,23*t+94*t*t];
-          ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(94,12,190,117);ctx.stroke();
-          for(let shoot=1;shoot<=8;shoot++){
-            const t=shoot/9,[sx,sy]=point(t),left=shoot%2===1;
-            const dx=left?6+12*t:29-9*t,dy=left?30-11*t:0;
-            ctx.beginPath();ctx.moveTo(sx,sy);ctx.quadraticCurveTo(sx+dx*.53,sy+dy*.40,sx+dx,sy+dy);
-            for(let n=1;n<7;n++){
-              const u=n/7,bx=sx+dx*u,by=sy+dy*u;
-              const reach=9*(1-u)+3;
-              ctx.moveTo(bx,by);ctx.quadraticCurveTo(bx+reach*.67,by+reach*.54,bx+reach,by+reach);
-              ctx.moveTo(bx,by);ctx.quadraticCurveTo(bx-reach*.46,by+reach*.64,bx-reach*.52,by+reach*1.28);
-            }
-            ctx.stroke();
-            if(shoot===2||shoot===5){
-              for(const [mx,my,r] of [[0,0,3.3],[6,2,2.8],[2,6,2.5]]){
-                ctx.beginPath();ctx.arc(sx+dx+mx,sy+dy+my,r,0,Math.PI*2);ctx.fill();
-              }
-            }
-          }
-          ctx.restore();
-        }
-      }
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = lining ? '#a08758' : '#d3b983';
-      ctx.lineWidth = 1.4; ctx.strokeRect(10,10,w-20,h-20);
-      ctx.globalAlpha = .58; ctx.strokeRect(15,15,w-30,h-30);
-      if(!lining){
-        for(const [x,y,angle] of [[0,0,0],[w,0,Math.PI/2],[w,h,Math.PI],[0,h,-Math.PI/2]]){
-          ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-          ctx.strokeStyle='#f1d6a5';ctx.lineWidth=1.5;
-          ctx.beginPath();ctx.moveTo(28,15);ctx.quadraticCurveTo(45,17,25,26);ctx.quadraticCurveTo(14,41,15,56);
-          ctx.moveTo(15,28);ctx.quadraticCurveTo(18,46,27,25);ctx.quadraticCurveTo(41,15,56,15);ctx.stroke();
-          littleStar(ctx,30,30,4);ctx.restore();
-        }
+        ctx.lineWidth=2.6;
+        ctx.beginPath();ctx.moveTo(62,27);
+        ctx.lineTo(w-62,27);ctx.arc(w-27,27,35,Math.PI,Math.PI/2,true);
+        ctx.lineTo(w-27,h-62);ctx.arc(w-27,h-27,35,-Math.PI/2,-Math.PI,true);
+        ctx.lineTo(62,h-27);ctx.arc(27,h-27,35,0,-Math.PI/2,true);
+        ctx.lineTo(27,62);ctx.arc(27,27,35,Math.PI/2,0,true);ctx.closePath();ctx.stroke();
+        for(const x of [31,w-31]) for(const y of [31,h-31]) littleStar(ctx,x,y,11);
       }
     });
   }
-  const silkMap = texture(192, 256, (ctx, w, h) => {
-    const g = ctx.createLinearGradient(0, 0, w, 0);
-    for (const [position, color] of [[0,'#501626'],[.06,'#a93c54'],[.22,'#91283e'],[.49,'#72192d'],[.72,'#982c44'],[.94,'#84223a'],[1,'#551829']]) g.addColorStop(position, color);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 2) {
-      ctx.fillStyle = y % 4 ? 'rgba(255,193,171,.07)' : 'rgba(30,4,12,.09)';
-      ctx.fillRect(0, y, w, 1);
+  const silkMap = texture(256, 192, (ctx, w, h) => {
+    const g=ctx.createLinearGradient(0,0,w,0);
+    for(const [position,color] of [[0,'#46091b'],[.043,'#9a1028'],[.14,'#c0152a'],[.42,'#73051c'],[.69,'#a60a22'],[.89,'#c72237'],[.96,'#860619'],[1,'#4f0719']])g.addColorStop(position,color);
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+    ctx.fillStyle=ctx.createPattern(fibre,'repeat');ctx.fillRect(0,0,w,h);
+    for(let y=0;y<h;y+=2){
+      ctx.fillStyle=y%4?'#ffccaa19':'#24030e21';ctx.fillRect(0,y,w,1);
     }
-    for (const x of [5,w-7]) {
-      ctx.fillStyle = '#d7b479'; ctx.fillRect(x, 0, 2, h);
-      for (let y = 0; y < h; y += 7) { ctx.fillStyle = '#edcf95'; ctx.fillRect(x - 1, y, 2, 2); }
-    }
-    for(let i=0;i<6200;i++){
-      const x=rand()*w,y=rand()*h;
-      ctx.strokeStyle=i%2?'#ffd3c817':'#2907161c';ctx.lineWidth=.55;
-      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+.9,y+2.6);ctx.stroke();
+    for(const x of [7,w-12]){
+      ctx.fillStyle='#ffe4a8';ctx.fillRect(x,0,5,h);
+      ctx.fillStyle='#dda655';ctx.fillRect(x+(x<w/2?9:-6),0,2,h);
     }
   });
-  silkMap.wrapT = THREE.RepeatWrapping;
+  silkMap.wrapT=THREE.RepeatWrapping;
   const tagMap = texture(384, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#f5e6c7'; ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 19000; i++) {
-      ctx.fillStyle = rand() > .5 ? 'rgba(126,92,42,.10)' : 'rgba(255,255,242,.28)';
-      ctx.fillRect(rand()*w, rand()*h, 2, 1);
+    const stain=ctx.createLinearGradient(0,h,w,0);
+    stain.addColorStop(0,'#d9b67b');stain.addColorStop(.58,'#fff2d4');stain.addColorStop(1,'#f2d8a8');
+    ctx.fillStyle=stain;ctx.fillRect(0,0,w,h);
+    ctx.fillStyle=ctx.createPattern(fibre,'repeat');ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='#b48b42';ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(17,84);ctx.lineTo(72,17);ctx.lineTo(w-72,17);
+    ctx.lineTo(w-17,84);ctx.lineTo(w-17,h-17);ctx.lineTo(17,h-17);ctx.closePath();ctx.stroke();
+    ctx.strokeStyle='#26523a';
+    for(const sign of [-1,1]){
+      sprig(ctx,192+sign*34,168,2.01,sign*1.10);
+      sprig(ctx,192+sign*18,148,1.90,sign*.48);
     }
-    ctx.strokeStyle = '#ab915d'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(18, 104); ctx.lineTo(70, 34); ctx.lineTo(w-70, 34);
-    ctx.lineTo(w-18, 104); ctx.lineTo(w-18, h-18); ctx.lineTo(18,h-18); ctx.closePath(); ctx.stroke();
-    ctx.fillStyle = '#234639'; ctx.strokeStyle = '#536d49';
-    sprig(ctx, 180, 190, 1.5, -.5); sprig(ctx, 205, 192, 1.1, .8);
-    ctx.fillStyle = '#a53c45'; for (const [x,y] of [[184,201],[192,207],[179,211]]) {
-      ctx.beginPath();ctx.arc(x,y,4.5,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle='#b62a38';
+    for(const [x,y] of [[181,174],[203,173],[192,191]]){
+      ctx.beginPath();ctx.arc(x,y,10.2,0,2*Math.PI);ctx.fill();
     }
-    ctx.fillStyle = '#613634'; ctx.textAlign = 'center';
+    ctx.fillStyle='#592823';ctx.textAlign='center';
     if (recipient) {
       const letters=Array.from(recipient);
       const lines=letters.length>8 ? [letters.slice(0,Math.ceil(letters.length/2)).join(''),letters.slice(Math.ceil(letters.length/2)).join('')] : [recipient];
@@ -196,13 +180,13 @@ export function createParcel(THREE, recipient='') {
     } else {
       ctx.font = 'italic 81px Georgia, serif'; ctx.fillText('For you', w/2, 308);
     }
-    ctx.strokeStyle = '#ae976a'; ctx.beginPath();ctx.moveTo(126, 349);ctx.lineTo(258,349);ctx.stroke();
-    ctx.fillStyle = '#a5804c';littleStar(ctx,192,389,10);
+    ctx.strokeStyle = '#ae8247';ctx.lineWidth=3; ctx.beginPath();ctx.moveTo(126, 349);ctx.lineTo(258,349);ctx.stroke();
+    ctx.fillStyle='#ae8247';littleStar(ctx,192,403,22);
   });
 
   const materialSets = { box:[], lid:[], silk:[], strap:[] };
   function standard(set, options) {
-    const mat = new THREE.MeshStandardMaterial(options);
+    const mat = new THREE.MeshStandardMaterial({...options,transparent:true,forceSinglePass:true});
     materialSets[set].push(mat);
     return mat;
   }
@@ -215,26 +199,27 @@ export function createParcel(THREE, recipient='') {
       const pixels=data.data;
       for(let i=0;i<pixels.length;i+=4){
         const foil=smooth(pixels[i]-pixels[i+1]*.81,-8,48);
-        pixels[i]=255;pixels[i+1]=225-foil*116;pixels[i+2]=5+foil*134;
+        pixels[i]=255;pixels[i+1]=188-foil*116;pixels[i+2]=9+foil*80;
       }
       ctx.putImageData(data,0,0);
     });
     coating.colorSpace=THREE.NoColorSpace;
-    return standard(set,{map,bumpMap:map,bumpScale:.00082,roughnessMap:coating,metalnessMap:coating,roughness:1,metalness:1});
+    return standard(set,{map,bumpMap:map,bumpScale:.0021,roughnessMap:coating,metalnessMap:coating,roughness:1,metalness:1});
   }
   function textile(set) {
     const mat = new THREE.MeshPhysicalMaterial({
-      map:silkMap, side:THREE.DoubleSide, roughness:.43, metalness:.055, bumpMap:silkMap, bumpScale:.00031,
-      sheen:.73, sheenColor:0x9d495b, sheenRoughness:.54, clearcoat:.08, clearcoatRoughness:.46
+      transparent:true,forceSinglePass:true,
+      map:silkMap, side:THREE.DoubleSide, roughness:.368, metalness:.069, bumpMap:silkMap, bumpScale:.0006,
+      sheen:.84, sheenColor:0xd05755, sheenRoughness:.42, anisotropy:.58, clearcoat:.09, clearcoatRoughness:.41
     });
     materialSets[set].push(mat);
     return mat;
   }
-  const caseEdge = standard('box',{color:0x285543,roughness:.7});
+  const caseEdge = standard('box',{color:0x07392d,roughness:.57});
   const inner = paper('box',1.45,true);
   const front = paper('box',width/(top-lidHeight),false,true), side = paper('box',depth/(top-lidHeight));
-  const lidEdge = standard('lid',{color:0x214f40,roughness:.66});
-  const lidGold = standard('lid',{color:0xc9ab72,metalness:.38,roughness:.32});
+  const lidEdge = standard('lid',{color:0x094337,roughness:.51});
+  const lidGold = standard('lid',{color:0xffce7e,metalness:.57,roughness:.24});
   const lidFace = paper('lid',width/depth);
   const lidLining = paper('lid',width/depth,true);
   const silk = textile('silk'), strapSilk=textile('strap');
@@ -285,21 +270,83 @@ export function createParcel(THREE, recipient='') {
   const lid=pivot(group,0,top,0);
   const cover=box(lid,width+.076,lidHeight,depth+.076,.034,[lidEdge,lidEdge,lidFace,lidLining,lidEdge,lidEdge],0,-lidHeight/2,0);
   cover.castShadow=cover.receiveShadow=true;
-  // Low-profile foil tooling follows the lid, including its back and side returns.
-  for(const [y,thickness] of [[-.215,.013],[-.181,.0045],[-.054,.0065]]){
-    for(const sign of [-1,1]){
-      box(lid,width+.068,thickness,.009,thickness*.28,lidGold,0,y,sign*(depth/2+.034));
-      box(lid,.009,thickness,depth+.068,thickness*.28,lidGold,sign*(width/2+.034),y,0);
+  // Rounded foil beads share a continuous return across the lid's corners.
+  function rim(parent,w,d,radius,lines,material) {
+    const points=[],indices=[];
+    for(const [y,thickness] of lines) {
+      const start=points.length/3;
+      for(let corner=0;corner<4;corner++) {
+        const a=(corner+.5)*Math.PI/2;
+        const cx=Math.sign(Math.cos(a))*(w/2-radius),cz=Math.sign(Math.sin(a))*(d/2-radius);
+        for(let j=0;j<=6;j++) {
+          const angle=(corner+j/6)*Math.PI/2;
+          const n=points.length/3;
+          for(const [offset,delta] of [[0,-.5],[.004,-.28],[.004,.28],[0,.5]]) {
+            points.push(cx+Math.cos(angle)*(radius+offset),y+delta*thickness,cz+Math.sin(angle)*(radius+offset));
+          }
+          const next=corner===3&&j===6?start:n+4;
+          for(let k=0;k<3;k++)indices.push(n+k,n+k+1,next+k,n+k+1,next+k+1,next+k);
+        }
+      }
     }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    mesh(parent,geo,material);
+  }
+  rim(lid,width+.076,depth+.076,.034,[[-.211,.021],[-.176,.007],[-.052,.01]],lidGold);
+  rim(group,width,depth,.027,[[.038,.014]],standard('box',{color:0xd6a456,metalness:.53,roughness:.26}));
+
+  // Local ambient occlusion for the layered paper, satin and gift tag. Lift the
+  // shadows with the pieces instead of rendering another pass of the scene.
+  const contacts=[];
+  function contact(parent,w,h,z,start,end,paint,strength=.48) {
+    const map=texture(512,Math.round(512*h/w),ctx=>{
+      const scale=512/w;
+      ctx.scale(scale,scale);ctx.fillStyle='#010d12';ctx.shadowColor='#000409';
+      ctx.shadowBlur=scale*.075;ctx.shadowOffsetX=scale*.035;ctx.shadowOffsetY=scale*.034;
+      paint(ctx);
+    });
+    const mat=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false});
+    const plane=mesh(parent,new THREE.PlaneGeometry(w,h),mat,0,0,z);
+    contacts.push(p=>{
+      mat.opacity=strength*(1-smooth(p,start,end));plane.visible=mat.opacity>.001;
+    });
+    return plane;
+  }
+  // Sit just above the stand's radial wash. Fade before the stand sinks and
+  // render behind the other transparent layers while testing opaque depth.
+  const footprint=contact(group,width+.68,depth+.68,0,.48,.616,ctx=>{
+    ctx.shadowBlur=24;ctx.shadowOffsetX=14;ctx.shadowOffsetY=8;
+    ctx.fillRect(.34,.34,width,depth);
+    ctx.shadowBlur=7;ctx.shadowOffsetX=4;ctx.shadowOffsetY=3;
+    ctx.fillRect(.34,.34,width,depth);
+  },.83);
+  footprint.rotation.x=-Math.PI/2;footprint.position.y=.008;footprint.renderOrder=-1;
+  const onTop=contact(lid,width,depth,0,.04,.32,ctx=>{
+    ctx.fillRect(width/2-.138,0,.276,depth);ctx.fillRect(0,depth/2-.12,width,.24);
+    ctx.beginPath();ctx.ellipse(width/2,depth/2,.87,.22,0,0,Math.PI*2);ctx.fill();
+  });
+  onTop.rotation.x=-Math.PI/2;onTop.position.y=.003;
+  for(const [i,span] of [width,depth].entries()) {
+    const ribbon=contact(panels[i],span-.06,wallHeight-.03,.026,.14,.409,ctx=>{
+      const band=i?.25:.297;ctx.fillRect((span-.06-band)/2,0,band,wallHeight);
+    });
+    const cover=contact(panels[i],span-.06,wallHeight-.03,.027,.493,.548,ctx=>{
+      ctx.fillRect(0,-.10,span,.22);
+      if(i===0){
+        ctx.translate(width/2+.79,.24);ctx.rotate(-.13);
+        ctx.fillRect(-.255,0,.51,.60);
+      }
+    });
+    ribbon.position.y=cover.position.y=wallHeight/2;
   }
 
   const routedBands=[],loops=[];
   const bows=pivot(group,0,top+.029,0);
-  // Follow the fold around a decreasing arc as the free end is drawn out.
-  // Both legs share the same transverse frame at a given radial distance.
-  // This preserves the layers through the turnaround of the loop.
+  // Roll the two faces of each loop toward one another around a pinched waist.
   for(const sign of [-1,1]){
-    const rows=92,cols=12,pos=new Float32Array((rows+1)*(cols+1)*3),uv=[],indices=[];
+    const rows=88,cols=18,pos=new Float32Array((rows+1)*(cols+1)*3),uv=[],indices=[];
     for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
       uv.push(j/cols,i/rows*4.7);
       if(i<rows&&j<cols){
@@ -316,25 +363,29 @@ export function createParcel(THREE, recipient='') {
     band.castShadow=true;band.frustumCulled=false;
     let previous=-1;
     loops.push(progress=>{
-      const k=smooth(progress,sign<0?.027:.056,sign<0?.286:.305);
-      if(k===previous)return;
-      previous=k;
+      const k=smooth(progress,sign<0?.004:.041,sign<0?.287:.313);
+      if(progress===previous)return;
+      previous=progress;
       const sweep=(2*Math.PI-.13)*(1-k)+Math.PI*(sign<0?.91:.85)*k;
+      const release=smooth(progress,sign<0?.182:.21,.424);
       let ix=0;
       for(let i=0;i<=rows;i++){
         const t=i/rows,theta=.042+sweep*t,q=(1-Math.cos(theta))*.5,leg=Math.sin(theta);
-        const x=.021+(.95+k*(sign<0?.79:.90))*q;
-        const y=.159+.245*q+(sign<0?.158:.185)*leg+.139*Math.max(0,-leg)**1.6+.08*k*q;
-        const z=(sign<0?-.048:.041)*q-.142*leg + (sign<0?-.08:.18)*q*k;
-        const roll=-.21-.18*q+.10*Math.sin(q*3.1)+(sign<0?.05:-.04);
+        // As the knot gives way the two tucks ease out at different speeds.
+        const loose=smooth(k,.39,1);
+        const wave=Math.sin(t*6.3-release*5+sign*.68);
+        const x=.021+1.01*q+(.80*t+.46*(t-q))*k+release*.93;
+        const y=.166+.232*q+(sign<0?.212:.25)*leg+.118*Math.max(0,-leg)**1.6+
+          .108*k*q+release*(wave*.095-.38*t);
+        const z=(sign<0?-.07:.049)*q-.183*leg+(sign<0?-.16:.28)*q*k+release*.19;
+        const roll=-.31-.12*q+.105*leg+(sign<0?.035:-.055)+loose*wave*.68;
         const cy=Math.sin(roll),cz=Math.cos(roll);
-        const trim=1-.67*smooth(k,.92,1)*smooth(t,.70,1);
-        const width=.070+.365*Math.sin(q*Math.PI/2)**.71;
+        const width=.13+.385*Math.sin(q*Math.PI/2)**.67+loose*(.24-.385*q);
         for(let j=0;j<=cols;j++){
-          const f=(2*j/cols-1)*trim;
-          const gathers=(.011+.014*(1-q))*Math.cos(f*Math.PI*2+q*.91);
-          const crown=(1-f*f)*(.016+.019*q)+gathers*(1-f*f);
-          pos[ix++]=sign*x;
+          const f=2*j/cols-1;
+          const gathers=(.013+.023*(1-q))*Math.cos(f*Math.PI*2+q*.91);
+          const crown=(1-f*f)*(.021+.024*q+gathers)+.015*Math.sin(f*6)*q;
+          pos[ix++]=sign*(x+.023*q*f);
           pos[ix++]=y+cy*f*width*.5+cz*crown;
           pos[ix++]=z+cz*f*width*.5-cy*crown;
         }
@@ -352,8 +403,8 @@ export function createParcel(THREE, recipient='') {
       for(let j=0;j<=cols;j++){
         const a=j/cols*Math.PI*2;
         const lip=.84+.16*s*s+.043*Math.cos(5*a+s*2)+.022*Math.sin(8*a-s);
-        pos.push(s*.132+.018*Math.sin(a-.35)*(1-s*s),
-          .112*lip*Math.cos(a)+.016*s*Math.sin(a),.152*lip*Math.sin(a));
+        pos.push(s*.154+.018*Math.sin(a-.35)*(1-s*s),
+          .141*lip*Math.cos(a)+.016*s*Math.sin(a),.179*lip*Math.sin(a));
         tex.push(u,j/cols);
         if(i<rows&&j<cols){const n=i*(cols+1)+j;idx.push(n,n+1,n+cols+1,n+1,n+cols+2,n+cols+1)}
       }
@@ -383,9 +434,8 @@ export function createParcel(THREE, recipient='') {
     // instant when its center has cleared the lid and its outer hem has not.
     const clearance=isTail?(side===0?.100:.074):side%2?.037:.025;
     const bend=isTail?.096:.050, outer=half+.039+clearance;
-    const bendStart=outer-bend,bendEnd=bendStart+bend*Math.PI/2;
-    const endY=isTail?(side===0?-.59:-.46):-top+.025;
-    const clothLength=bendEnd+clearance-bend-endY;
+    const endY=isTail?(side===0?-.49:-.544):-top+.025;
+    const clothLength=outer+bend*(Math.PI/2-2)+clearance-endY;
     const rows=100,cols=10,position=new Float32Array((rows+1)*(cols+1)*3),uv=[],indices=[];
     for(let i=0;i<=rows;i++){
       for(let j=0;j<=cols;j++){
@@ -399,42 +449,51 @@ export function createParcel(THREE, recipient='') {
     const band=mesh(axis,geo,isTail?silk:strapSilk);
     band.name=names[side]+(isTail?' swallowtail':' wrap');band.userData.ribbon=true;
     band.castShadow=true;band.frustumCulled=false;
-    const start=isTail?.100+side*.024:[.219,.143,.230,.151][side];
-    const end=isTail?.351+side*.014:[.475,.410,.486,.418][side];
+    const start=isTail?.067+side*.018:[.197,.155,.224,.166][side];
+    const end=isTail?.414+side*.009:[.498,.479,.504,.484][side];
     let previous=-1;
     routedBands.push(progress=>{
       const k=smooth(progress,start,end);
       if(k===previous)return;
       previous=k;
+      // The return opens into a broad rolling curve. Keep both the position
+      // and tangent continuous, and drop the ends only once clear of the stand.
+      const flutter=Math.sin(Math.PI*k),radius=bend+.49*flutter;
+      const crest=clearance+.42*flutter-.44*k*k;
+      const edge=outer+(isTail?1.24:1.39)*k;
+      const bendStart=edge-radius,bendEnd=bendStart+radius*Math.PI/2;
+      const tailY=endY+.047*flutter-.79*smooth(k,.72,1);
+      const startArc=k*edge,length=bendEnd+crest-radius-tailY-startArc;
       let j3=0;
       for(let i=0;i<=rows;i++){
-        const t=i/rows,arch=Math.sin(Math.PI*t),flutter=Math.sin(Math.PI*k);
+        const t=i/rows,arch=Math.sin(Math.PI*t);
         const tailCurve=smooth(t,0,.76);
-        const tailOffset=isTail?-(side===0?.70:.55)*tailCurve-.53*k*(1-tailCurve)+.056*Math.sin(t*8)*smooth(t,.25,.83):0;
-        const bandWidth=isTail?.086+.217*smooth(t,0,.42):(side%2?.252:.298);
+        const tailOffset=isTail?-(side===0?.73:.56)*tailCurve-(.114+.51*k)*(1-tailCurve)+.069*Math.sin(t*8)*smooth(t,.25,.83):0;
+        const bandWidth=isTail?.106+.218*smooth(t,0,.42):(side%2?.27:.313);
+        const roll=flutter*.58*Math.sin(t*5+side-k*3)+(isTail?.30*Math.sin(t*8)*smooth(t,.44,.96):0);
         for(let j=0;j<=cols;j++){
           const f=j/cols*2-1;
           const notch=isTail?.114*(1-Math.abs(f))*smooth(t,.84,1):0;
           const rest=t*clothLength-notch+(isTail?.072*f*arch:0);
-          const target=bendEnd+.22+t*(isTail?.60:1.08);
-          const arc=rest+(target-rest)*k;
+          const arc=startArc+rest*(length/clothLength);
           let z,y,ny,nz;
-          if(arc<=bendStart){z=arc;y=clearance;ny=1;nz=0}
+          if(arc<=bendStart){z=arc;y=crest;ny=1;nz=0}
           else if(arc<bendEnd){
-            const a=(arc-bendStart)/bend;
-            ny=Math.cos(a);nz=Math.sin(a);z=bendStart+bend*nz;y=clearance-bend*(1-ny);
+            const a=(arc-bendStart)/radius;
+            ny=Math.cos(a);nz=Math.sin(a);z=bendStart+radius*nz;y=crest-radius*(1-ny);
           }else{
-            ny=0;nz=1;y=clearance-bend-(arc-bendEnd);
-            z=outer-(isTail?.01:.035)*smooth(-y,.30,.49);
+            ny=0;nz=1;y=crest-radius-(arc-bendEnd);
+            z=edge-(1-k)*(isTail?.01:.035)*smooth(-y,.30,.49);
           }
-          const folds=(1-f*f)*(isTail?.011+.008*Math.sin(arch*6+f*4):.003);
-          const release=k*(.30+.18*arch+.040*f*Math.sin(t*6+side))+
-            flutter*arch*(isTail?.16:.094);
-          const outward=folds+release+(isTail?.034*Math.sin(t*9+side)**2*smooth(t,.53,.94):0);
-          const sideways=(side%2?1:-1)*k*(.12+.19*arch)+flutter*.056*Math.sin(5*t+side);
-          const x=tailOffset+f*bandWidth/2+sideways;
+          const folds=(1-f*f)*(isTail?.023+.014*Math.sin(arch*6+f*4):.005)
+            +Math.sin(roll)*f*bandWidth*.5;
+          const wave=flutter*arch*(.12+.18*Math.sin(t*7-k*5+side));
+          const gather=isTail?.014*(1-k)*(1-smooth(t,0,.4))+.034*Math.sin(t*9+side)**2*smooth(t,.53,.94):0;
+          const outward=folds+wave+gather;
+          const sideways=(side%2?1:-1)*k*(.28+.19*arch)+flutter*.11*Math.sin(5*t+side-k*4);
+          const x=tailOffset+f*bandWidth*.5*Math.cos(roll)+sideways;
           position[j3++]=x;
-          position[j3++]=y+ny*outward+k*(.24+.10*arch);
+          position[j3++]=y+ny*outward;
           position[j3++]=z+nz*outward;
         }
       }
@@ -448,12 +507,12 @@ export function createParcel(THREE, recipient='') {
     const path=new THREE.CatmullRomCurve3(points.map(p=>V(...p)));
     mesh(lid,new THREE.TubeGeometry(path,24,.006,6,false),stringMat);
   }
-  const tagX=.82, tagY=-.347, tagZ=depth/2+.14, eyeZ=depth/2+.049;
+  const tagX=.776, tagY=-.367, tagZ=depth/2+.14, eyeZ=depth/2+.049;
   mesh(lid,new THREE.TorusGeometry(.022,.005,6,20),lidGold,.74,-.09,eyeZ);
   cord([[.727,-.086,eyeZ+.003],[.73,-.152,eyeZ+.035],[.759,-.253,tagZ-.012],[tagX-.008,tagY+.006,tagZ+.017]]);
   cord([[.752,-.083,eyeZ+.004],[.782,-.148,eyeZ+.041],[.79,-.24,tagZ-.006],[tagX+.007,tagY+.004,tagZ+.018]]);
   const tag=pivot(lid,tagX,tagY,tagZ);
-  const tagW=.53,tagH=.66,tagTop=.073,tagBottom=tagTop-tagH;
+  const tagW=.534,tagH=.70,tagTop=.073,tagBottom=tagTop-tagH;
   const shape=new THREE.Shape();
   shape.moveTo(-tagW*.33,tagTop);shape.lineTo(tagW*.33,tagTop);
   shape.lineTo(tagW*.5,tagTop-.093);shape.lineTo(tagW*.5,tagBottom+.014);
@@ -467,7 +526,7 @@ export function createParcel(THREE, recipient='') {
   mesh(tag,tagGeo,[standard('lid',{map:tagMap,side:THREE.DoubleSide,roughness:.89}),standard('lid',{color:0xc8ac7f,roughness:.85})]);
   mesh(tag,new THREE.TorusGeometry(.025,.005,5,18),lidGold,0,0,.017);
   // A small real twig tucked into the bow. Slender needles share a single buffer.
-  const sprigGroup=pivot(lid,.055,.083,-.12);
+  const sprigGroup=pivot(lid,.032,.017,-.03);
   const needles=[],needleColors=[];
   const shoot=(origin,end,pairs)=>{
     const stem=new THREE.LineCurve3(origin,end);
@@ -490,49 +549,101 @@ export function createParcel(THREE, recipient='') {
     }
   };
   const sprigBark=standard('lid',{color:0x78673b,roughness:.9});
-  shoot(V(0,0,0),V(.38,.23,-.70),35);
-  shoot(V(.13,.078,-.24),V(.46,.17,-.38),18);
-  shoot(V(.19,.12,-.35),V(.16,.21,-.68),16);
+  shoot(V(0,0,0),V(.36,.423,-.91),39);
+  shoot(V(.15,.2,-.38),V(.46,.37,-.74),23);
+  shoot(V(.18,.24,-.45),V(.09,.396,-.88),20);
   const needleGeo=new THREE.BufferGeometry();
   needleGeo.setAttribute('position',new THREE.Float32BufferAttribute(needles,3));
   needleGeo.setAttribute('color',new THREE.Float32BufferAttribute(needleColors,3));needleGeo.computeVertexNormals();
   mesh(sprigGroup,needleGeo,standard('lid',{vertexColors:true,side:THREE.DoubleSide,roughness:.85}));
+  // Cupped holly leaves behind the fruit, with a raised midrib and pointed teeth.
+  const leafPositions=[],leafTriangles=[];
+  const stem=V(.24,.28,-.55),toward=V(.38,.32,.87);
+  for(const tip of [V(.008,.403,-.7),V(.266,.484,-.83),V(.546,.363,-.647)]) {
+    const across=tip.clone().sub(stem).cross(toward).normalize();
+    for(let j=0;j<=10;j++) {
+      const t=j/10,base=leafPositions.length/3;
+      const mid=stem.clone().lerp(tip,t);
+      const span=Math.sin(Math.PI*t)**.68*(j%2?.081:.049);
+      for(const sign of [-1,0,1]){
+        const point=mid.clone().addScaledVector(across,sign*span).addScaledVector(toward,sign?0:span*.42);
+        leafPositions.push(point.x,point.y,point.z);
+      }
+      if(j===10)continue;
+      for(let k=base;k<base+2;k++)leafTriangles.push(k,k+3,k+4,k,k+4,k+1);
+    }
+  }
+  const leaves=new THREE.BufferGeometry();
+  leaves.setAttribute('position',new THREE.Float32BufferAttribute(leafPositions,3));
+  leaves.setIndex(leafTriangles);leaves.computeVertexNormals();
+  mesh(sprigGroup,leaves,standard('lid',{color:0x11633c,roughness:.35,side:THREE.DoubleSide}));
   const berry=standard('lid',{color:0x9d2733,roughness:.27,metalness:.07});
-  for(const [x,y,z,r] of [[.21,.14,-.28,.068],[.31,.12,-.24,.063],[.26,.19,-.36,.055]]) {
+  for(const [x,y,z,r] of [[.21,.286,-.48,.081],[.33,.286,-.55,.077],[.252,.401,-.56,.071]]) {
     mesh(sprigGroup,new THREE.SphereGeometry(r,14,10),berry,x,y,z);
   }
 
   function fade(set,opacity){
     const faded=opacity<.999;
     for(const mat of materialSets[set]){
-      if(mat.transparent!==faded){mat.transparent=faded;mat.depthWrite=!faded;mat.needsUpdate=true}
+      // Keep the linked program during the entire fade, including the first frame.
+      mat.depthWrite=!faded;
       mat.opacity=opacity;
     }
   }
+  // Light appears along the gap as the cover lifts, then spills onto the
+  // cream paper. The soft bloom uses the existing camera-facing sprite path.
+  const glowMap=texture(128,128,ctx=>{
+    const falloff=ctx.createRadialGradient(64,64,0,64,64,64);
+    falloff.addColorStop(0,'#fffde3');falloff.addColorStop(.31,'#ffc74fb7');
+    falloff.addColorStop(1,'#ff771300');ctx.fillStyle=falloff;ctx.fillRect(0,0,128,128);
+  });
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({
+    map:glowMap,transparent:true,depthWrite:false,toneMapped:false,blending:THREE.AdditiveBlending
+  }));
+  group.add(glow);
+  inner.emissive.setHex(0xff9d37);lidLining.emissive.setHex(0xffbb57);
+
   function update({time=0,progress=0}={}){
     const p=Math.max(0,Math.min(1,progress));
     group.visible=p<.999;
     if(!group.visible)return;
-    const loosen=smooth(p,.026,.307),lift=smooth(p,.505,.81),tilt=smooth(p,.559,.825);
-    for(const unfurl of loops)unfurl(p);
-    for(const move of routedBands)move(p);
-    bows.position.y=top+.029+.359*smooth(p,.065,.226)+.045*Math.sin(loosen*Math.PI);
-    bows.rotation.set(0,.037*loosen,.006*Math.sin(time*.95)*(1-loosen));
-    const knotSize=1-.93*smooth(p,.077,.266);
-    knot.scale.set(knotSize,knotSize*(1+.15*Math.sin(loosen*Math.PI)),knotSize);
-    sprigGroup.rotation.z=-.16*Math.sin(lift*Math.PI);
-    straps.visible=p<.50; bows.visible=p<.402;
-    lid.visible=p<.865;
-    lid.position.set(-.46*tilt,top+1.72*lift,-1.04*tilt);
-    lid.rotation.set(-.67*tilt,.24*tilt,.18*tilt);
-    tag.rotation.set(-.08-.30*Math.sin(lift*Math.PI),-.045+.09*lift,
-      .12+.012*Math.sin(time*1.15)+.25*Math.sin(lift*Math.PI*2));
+    const loosen=smooth(p,.005,.305),lift=smooth(p,.485,.807),tilt=smooth(p,.555,.86);
+    const anticipation=Math.sin(Math.PI*smooth(p,.405,.493));
+    const arc=Math.sin(Math.PI*lift);
+    straps.visible=p<.511;bows.visible=p<.424;lid.visible=p<.867;
+    for(const shade of contacts)shade(p);
+    if(bows.visible)for(const unfurl of loops)unfurl(p);
+    if(straps.visible)for(const move of routedBands)move(p);
+    bows.position.y=top+.029+.326*smooth(p,.09,.245)+.029*Math.sin(loosen*Math.PI);
+    bows.rotation.set(0,.053*loosen,.007*Math.sin(time*.95)*(1-loosen));
+    const knotSize=1-.996*smooth(p,.083,.272);
+    knot.scale.set(knotSize*(1+.17*Math.sin(loosen*Math.PI)),knotSize,knotSize);
+    knot.rotation.z=-.12-.58*loosen;
+
+    const settle=smooth(p,.183,.415);
+    sprigGroup.rotation.x=-.324*settle-.044*Math.sin(settle*Math.PI*3);
+    sprigGroup.rotation.z=-.068*arc;
+    lid.position.set(-.52*tilt+.087*arc,top-.018*anticipation+1.72*lift+.22*arc,-1.14*tilt);
+    lid.rotation.set(-.73*tilt+.064*arc,.28*tilt+.054*arc,.205*tilt-.04*arc);
+    const swing=smooth(p,.497,.846);
+    tag.rotation.set(-.085-.32*Math.sin(swing*Math.PI*1.68)+.21*tilt,-.064+.09*lift,
+      .148+.018*Math.sin(time*1.15)+.32*Math.sin(swing*Math.PI*2)-.14*tilt);
+
+    const spill=smooth(p,.493,.60)*(1-smooth(p,.68,.884));
+    glow.visible=spill>.001;
+    glow.material.opacity=spill*.82;
+    glow.position.set(0,1.54+.61*lift,0);
+    glow.scale.set(3.16,1.18+1.56*lift,1);
+    inner.emissiveIntensity=.41*spill;lidLining.emissiveIntensity=1.1*spill;
     for(let i=0;i<panels.length;i++){
-      const v=smooth(p,.653+i*.014,.886+i*.016);
-      panels[i].rotation.x=(Math.PI*.497)*v+.026*Math.sin(v*Math.PI*2);
+      // Hinges accelerate into the landing, followed by a short rebound.
+      const start=.617+[0,.022,.048,.031][i];
+      const v=Math.max(0,Math.min(1,(p-start)/.214));
+      const bounce=Math.sin(Math.PI*smooth(p,start+.214,start+.3));
+      panels[i].rotation.x=(Math.PI*.499)*v*v*(1.6-.6*v)-.085*bounce;
     }
-    fade('silk',1-smooth(p,.292,.402));fade('strap',1-smooth(p,.394,.50));
-    fade('lid',1-smooth(p,.722,.865));fade('box',1-smooth(p,.856,.993));
+    fade('silk',1-smooth(p,.282,.411));fade('strap',1-smooth(p,.355,.502));
+    fade('lid',1-smooth(p,.732,.867));fade('box',1-smooth(p,.85,.993));
   }
   update();
   return {group,update};

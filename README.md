@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://bobo8886.github.io/noel-atelier/?lang=en"><img alt="Open the gift" src="https://img.shields.io/badge/Open_the_gift_%E2%86%97-245546?style=for-the-badge"></a>
   &nbsp;
-  <a href="https://github.com/bobo8886/noel-atelier/releases/latest/download/noel-atelier-offline.html"><img alt="Download offline HTML" src="https://img.shields.io/badge/Download_offline_HTML-67502E?style=for-the-badge"></a>
+  <a href="https://github.com/bobo8886/noel-atelier/raw/refs/heads/main/assets/gift-template.html"><img alt="Download offline HTML" src="https://img.shields.io/badge/Download_offline_HTML-67502E?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 ## Inside the parcel
 
-The bow comes undone, the box folds open, and a fir grows above a frozen lake. Code draws its trunk, needles, ornaments and lights. Drag to walk your view around the tree, or hold your finger over a branch and let a wish take flight. At the end, a photograph of your tree accompanies a folded Christmas letter.
+The bow comes undone, the box folds open, and a fir grows above a frozen lake. Code draws its trunk, needles, ornaments and lights. Drag to turn the tree. The circular arrow in the toolbar pauses automatic rotation so you can choose an angle for the photograph. Hold a branch and release to send a wish across the lake. At the end, a photograph of your tree accompanies a folded Christmas letter.
 
 <p align="center"><img src="./assets/brand/parcel-preview.webp" width="48%" alt="An unopened pine-green parcel tied with red ribbon"> <img src="./assets/brand/tree-preview.webp" width="48%" alt="The illuminated fir reflecting in the lake, captured from the running scene"></p>
 
@@ -50,7 +50,7 @@ Choose **Play music** in the top toolbar for *Lamplight on Snow*, an original 24
 | Edition | How to open it |
 | --- | --- |
 | Live website | Open the [English edition](https://bobo8886.github.io/noel-atelier/?lang=en) or [中文页面](https://bobo8886.github.io/noel-atelier/?lang=zh). Mouse, touch and keyboard work immediately. Camera gestures are optional. |
-| Single HTML | Save the [offline gift](https://github.com/bobo8886/noel-atelier/releases/latest/download/noel-atelier-offline.html), then double-click it. It includes both languages, the animations, audio, printable letter, portrait postcard and return-gift maker. |
+| Single HTML | Save the [offline gift](https://github.com/bobo8886/noel-atelier/raw/refs/heads/main/assets/gift-template.html), then double-click it. It includes both languages, the animations, audio, printable letter, portrait postcard and return-gift maker. |
 | Complete edition | Extract the [release ZIP](https://github.com/bobo8886/noel-atelier/releases/latest/download/noel-atelier.zip). It includes the portable HTML and the source edition with its local camera model. |
 | GitHub Packages | The same ZIP is published as the Maven artifact `io.github.bobo8886:noel-atelier:1.2.0`. For a download without signing in, use Releases. [Package registry](https://github.com/users/bobo8886/packages?repo_name=noel-atelier) · [Releases](https://github.com/bobo8886/noel-atelier/releases/latest) |
 
@@ -66,6 +66,7 @@ To rebuild the portable HTML after editing the source, use Node.js 18 or later. 
 
 ```sh
 npm ci
+npm test
 npm run build
 ```
 
